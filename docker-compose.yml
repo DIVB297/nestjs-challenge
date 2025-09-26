@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:7
+    container_name: nestjs-challenge-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: nestjs-challenge
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - nestjs-network
+
+  # Authentication Microservice
+  auth-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.auth
+    container_name: nestjs-challenge-auth
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=mongodb://mongodb:27017/nestjs-challenge
+      - MONGO_DB_NAME=nestjs-challenge
+      - JWT_SECRET=super-secret-production-key-change-this
+      - JWT_EXPIRES_IN=24h
+      - AUTH_SERVICE_HOST=0.0.0.0
+      - AUTH_SERVICE_PORT=3001
+    depends_on:
+      - mongodb
+    networks:
+      - nestjs-network
+
+  # Gateway Service
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nestjs-challenge-gateway
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=mongodb://mongodb:27017/nestjs-challenge
+      - MONGO_DB_NAME=nestjs-challenge
+      - JWT_SECRET=super-secret-production-key-change-this
+      - JWT_EXPIRES_IN=24h
+      - AUTH_SERVICE_HOST=auth-service
+      - AUTH_SERVICE_PORT=3001
+      - GATEWAY_PORT=3000
+      - THROTTLE_TTL=60
+      - THROTTLE_LIMIT=10
+      - LOG_LEVEL=info
+    depends_on:
+      - mongodb
+      - auth-service
+    networks:
+      - nestjs-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  nestjs-network:
+    driver: bridge
